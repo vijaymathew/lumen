@@ -17,6 +17,9 @@ class QJsonObject;
 // means the previous session ended without the work being saved elsewhere.
 namespace autosave {
 
+// Where all app data lives: ~/.lumen, or $LUMEN_DATA_DIR when that is set.
+QString dataDir();
+
 // ~/.lumen/projects, created (mkpath) on first use. Empty on failure.
 QString projectsDir();
 

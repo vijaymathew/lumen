@@ -3,6 +3,7 @@
 
 #include "core/LensCorrectionNode.h"
 
+#include <QCoreApplication>
 #include <QtGlobal>
 
 #include <algorithm>
@@ -189,7 +190,19 @@ lfDatabase *lensDatabase()
 {
     static lfDatabase *db = [] {
         auto *d = new lfDatabase();
-        d->Load(); // best-effort: an empty DB simply matches nothing
+        // Best-effort: an empty DB simply matches nothing.
+        const lfError err = d->Load();
+#ifdef Q_OS_WIN
+        // Windows has no distribution to install the profiles, so there they sit
+        // in "lensfun" next to the app (see LENSFUN_DB_DIR in CMakeLists.txt).
+        if (err != LF_NO_ERROR)
+            d->LoadDirectory(
+                (QCoreApplication::applicationDirPath() + QStringLiteral("/lensfun"))
+                    .toUtf8()
+                    .constData());
+#else
+        Q_UNUSED(err);
+#endif
         return d;
     }();
     return db;

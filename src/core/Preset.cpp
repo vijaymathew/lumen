@@ -1,5 +1,6 @@
 #include "core/Preset.h"
 
+#include "core/Autosave.h"
 #include "core/EditGraph.h"
 #include "core/EditNode.h"
 #include "core/Layer.h"
@@ -160,7 +161,7 @@ bool load(const QString &path, QJsonObject *out, QString *error)
 QString userPresetsDir()
 {
     // Mirrors autosave::projectsDir()'s ~/.lumen home so all app data sits together.
-    const QString path = QDir(QDir::homePath()).filePath(QStringLiteral(".lumen/presets"));
+    const QString path = QDir(autosave::dataDir()).filePath(QStringLiteral("presets"));
     if (!QDir().mkpath(path))
         return QString();
     return path;

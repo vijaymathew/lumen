@@ -17,9 +17,16 @@ const QStringList kRecoveryGlobs = {QStringLiteral("*.lumen"),
 
 } // namespace
 
+QString autosave::dataDir()
+{
+    const QString overridden = qEnvironmentVariable("LUMEN_DATA_DIR");
+    return overridden.isEmpty() ? QDir(QDir::homePath()).filePath(QStringLiteral(".lumen"))
+                                : overridden;
+}
+
 QString autosave::projectsDir()
 {
-    const QString path = QDir(QDir::homePath()).filePath(QStringLiteral(".lumen/projects"));
+    const QString path = QDir(dataDir()).filePath(QStringLiteral("projects"));
     if (!QDir().mkpath(path))
         return QString();
     return path;

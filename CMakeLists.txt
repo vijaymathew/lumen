@@ -43,7 +43,8 @@ qt_standard_project_setup()
 # libvips is the image pipeline. LibRaw decodes camera RAW. OpenCV is not wired
 # up yet — it arrives with a later milestone.
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(VIPS REQUIRED IMPORTED_TARGET vips-cpp)
+# Lumen uses only the C API, so ask for vips, not vips-cpp.
+pkg_check_modules(VIPS REQUIRED IMPORTED_TARGET vips)
 pkg_check_modules(LIBRAW REQUIRED IMPORTED_TARGET libraw)
 
 # Lensfun (lens-correction database + geometry models) is OPTIONAL: when present
@@ -55,6 +56,15 @@ if(LENSFUN_FOUND)
     message(STATUS "Lensfun ${LENSFUN_VERSION} found — automatic lens correction enabled")
 else()
     message(STATUS "Lensfun not found — lens correction is perspective-only")
+endif()
+# Windows has no system-wide lens profiles, and vcpkg's lensfun leaves them out.
+# Point this at the data/db folder of a Lensfun source tree to put them next to
+# the app; without it, automatic correction matches no lens.
+if(WIN32 AND LENSFUN_FOUND)
+    set(LENSFUN_DB_DIR "" CACHE PATH "Folder with Lensfun's *.xml lens profiles")
+    if(NOT LENSFUN_DB_DIR)
+        message(STATUS "LENSFUN_DB_DIR not set — no lens profiles, automatic correction matches nothing")
+    endif()
 endif()
 
 # Little CMS (lcms2) drives export colour management — it synthesises the ICC
@@ -75,8 +85,14 @@ endif()
 # export dialog's Content Credentials option is unavailable.
 set(C2PA_ROOT "" CACHE PATH "Prefix of a libc2pa_c install (include/c2pa.h, lib/libc2pa_c)")
 find_path(C2PA_INCLUDE_DIR c2pa.h HINTS "${C2PA_ROOT}/include")
+if(WIN32)
+    # The Windows archive has a DLL, its import library (c2pa_c.dll.lib) and a
+    # static c2pa_c.lib. Link the DLL, as on the other platforms.
+    find_library(C2PA_LIBRARY c2pa_c.dll HINTS "${C2PA_ROOT}/lib")
+    find_file(C2PA_DLL c2pa_c.dll HINTS "${C2PA_ROOT}/lib" "${C2PA_ROOT}/bin")
+endif()
 find_library(C2PA_LIBRARY c2pa_c HINTS "${C2PA_ROOT}/lib")
-if(C2PA_INCLUDE_DIR AND C2PA_LIBRARY)
+if(C2PA_INCLUDE_DIR AND C2PA_LIBRARY AND (NOT WIN32 OR C2PA_DLL))
     set(C2PA_FOUND TRUE)
     message(STATUS "libc2pa found (${C2PA_LIBRARY}) — Content Credentials enabled")
     # The prebuilt libc2pa_c.so has no SONAME; linking it by full path would bake
@@ -84,9 +100,16 @@ if(C2PA_INCLUDE_DIR AND C2PA_LIBRARY)
     # -L<dir> -lc2pa_c, so the binary just needs "libc2pa_c.so" on its RPATH.
     add_library(c2pa::c2pa SHARED IMPORTED)
     set_target_properties(c2pa::c2pa PROPERTIES
-        IMPORTED_LOCATION "${C2PA_LIBRARY}"
-        IMPORTED_NO_SONAME TRUE
         INTERFACE_INCLUDE_DIRECTORIES "${C2PA_INCLUDE_DIR}")
+    if(WIN32)
+        set_target_properties(c2pa::c2pa PROPERTIES
+            IMPORTED_LOCATION "${C2PA_DLL}"
+            IMPORTED_IMPLIB "${C2PA_LIBRARY}")
+    else()
+        set_target_properties(c2pa::c2pa PROPERTIES
+            IMPORTED_LOCATION "${C2PA_LIBRARY}"
+            IMPORTED_NO_SONAME TRUE)
+    endif()
 else()
     set(C2PA_FOUND FALSE)
     message(STATUS "libc2pa not found — exports carry no Content Credentials")
@@ -94,6 +117,7 @@ endif()
 
 if(MSVC)
     set(LUMEN_WARNINGS /W3)
+    add_compile_definitions(_USE_MATH_DEFINES) # M_PI
 else()
     set(LUMEN_WARNINGS -Wall -Wextra)
 endif()
@@ -286,6 +310,8 @@ qt_add_executable(lumen
     src/ui/MainWindow.h
     src/ui/MainWindow.cpp
 )
+# No console window next to the app on Windows; ignored elsewhere.
+set_target_properties(lumen PROPERTIES WIN32_EXECUTABLE TRUE)
 
 target_link_libraries(lumen PRIVATE
     lumen_core
@@ -338,6 +364,14 @@ include(GNUInstallDirs)
 install(TARGETS lumen
     BUNDLE  DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+if(LENSFUN_DB_DIR)
+    add_custom_command(TARGET lumen POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${LENSFUN_DB_DIR}" "$<TARGET_FILE_DIR:lumen>/lensfun")
+    install(DIRECTORY "${LENSFUN_DB_DIR}/" DESTINATION ${CMAKE_INSTALL_BINDIR}/lensfun
+        FILES_MATCHING PATTERN "*.xml")
+endif()
 
 # The app may link a Qt from a non-system prefix (e.g. one install.sh fetched
 # into .qt/). Add that Qt's lib dir to the installed binary's RPATH so it
@@ -527,6 +561,10 @@ if(BUILD_TESTING)
     target_link_libraries(lens_node_test PRIVATE lumen_core)
     target_compile_options(lens_node_test PRIVATE ${LUMEN_WARNINGS})
     add_test(NAME lens_node_test COMMAND lens_node_test)
+    if(LENSFUN_DB_DIR)
+        add_dependencies(lens_node_test lumen) # building lumen copies the profiles
+        target_compile_definitions(lens_node_test PRIVATE LUMEN_TEST_LENS_PROFILES)
+    endif()
 
     add_executable(crop_test tests/crop_test.cpp)
     target_link_libraries(crop_test PRIVATE lumen_core)

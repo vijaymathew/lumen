@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Windows builds from source** — Lumen compiles with MSVC and vcpkg and passes
+  its tests on Windows 11. See *Manual build — Windows* in the README. There is
+  no installer yet.
+- `LUMEN_DATA_DIR` moves Lumen's data folder away from `~/.lumen`.
+
 ## [0.1.9] — 2026-11-26
 
 ### Added

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 namespace {
@@ -151,6 +152,20 @@ const QStringList &raw::extensions()
     return kExts;
 }
 
+// Note: LibRaw objects here live on the heap. One is ~750 KB, most of the 1 MB
+// stack a Windows thread gets.
+
+// LibRaw's narrow open_file() goes through the ANSI code page on Windows, which
+// loses any file name outside it, so use the wide overload there.
+static int openRaw(LibRaw &raw, const QString &path)
+{
+#ifdef Q_OS_WIN
+    return raw.open_file(reinterpret_cast<const wchar_t *>(path.utf16()));
+#else
+    return raw.open_file(path.toUtf8().constData());
+#endif
+}
+
 bool raw::isRawPath(const QString &path)
 {
     return extensions().contains(QFileInfo(path).suffix().toLower());
@@ -158,8 +173,9 @@ bool raw::isRawPath(const QString &path)
 
 bool raw::readMetadata(const QString &path, LensMetadata *meta)
 {
-    LibRaw raw;
-    if (raw.open_file(path.toUtf8().constData()) != LIBRAW_SUCCESS)
+    const auto rawPtr = std::make_unique<LibRaw>();
+    LibRaw &raw = *rawPtr;
+    if (openRaw(raw, path) != LIBRAW_SUCCESS)
         return false;
     fillMetadata(raw, meta);
     return true;
@@ -168,8 +184,9 @@ bool raw::readMetadata(const QString &path, LensMetadata *meta)
 Image raw::decodeFile(const QString &path, QString *error, LensMetadata *meta,
                       const RawDecodeOptions &opts)
 {
-    LibRaw raw;
-    if (const int e = raw.open_file(path.toUtf8().constData())) {
+    const auto rawPtr = std::make_unique<LibRaw>();
+    LibRaw &raw = *rawPtr;
+    if (const int e = openRaw(raw, path)) {
         if (error)
             *error = QStringLiteral("Could not open RAW '%1': %2")
                          .arg(path, QString::fromUtf8(LibRaw::strerror(e)));
@@ -186,7 +203,8 @@ Image raw::decodeBytes(const void *data, qsizetype size, QString *error, LensMet
             *error = QStringLiteral("Empty RAW data");
         return Image();
     }
-    LibRaw raw;
+    const auto rawPtr = std::make_unique<LibRaw>();
+    LibRaw &raw = *rawPtr;
     if (const int e = raw.open_buffer(const_cast<void *>(data), static_cast<size_t>(size))) {
         if (error)
             *error = QStringLiteral("Could not read RAW data: %1")
@@ -304,8 +322,9 @@ QImage halfSizePreview(LibRaw &raw)
 
 QImage raw::loadThumbnail(const QString &path, int maxEdge, QString *error)
 {
-    LibRaw raw;
-    if (const int e = raw.open_file(path.toUtf8().constData())) {
+    const auto rawPtr = std::make_unique<LibRaw>();
+    LibRaw &raw = *rawPtr;
+    if (const int e = openRaw(raw, path)) {
         if (error)
             *error = QStringLiteral("Could not open '%1': %2")
                          .arg(path, QString::fromUtf8(LibRaw::strerror(e)));
@@ -335,7 +354,8 @@ QImage raw::embeddedPreview(const void *data, qsizetype size, QString *error)
             *error = QStringLiteral("Empty RAW data");
         return QImage();
     }
-    LibRaw raw;
+    const auto rawPtr = std::make_unique<LibRaw>();
+    LibRaw &raw = *rawPtr;
     if (const int e = raw.open_buffer(const_cast<void *>(data), static_cast<size_t>(size))) {
         if (error)
             *error = QStringLiteral("Could not read RAW data: %1")

@@ -61,12 +61,13 @@ int main(int /*argc*/, char **argv)
         return 1;
     }
 
-    // Redirect the "home" dir (which userPresetsDir() derives from) to a scratch
-    // location so the test never reads or writes the real ~/.lumen/presets.
+    // Point userPresetsDir() at a scratch location so the test never reads or
+    // writes the real ~/.lumen/presets. (Setting HOME isn't enough: Qt ignores it
+    // on Windows.)
     const QString home = QDir(QDir::tempPath()).filePath(QStringLiteral("lumen_preset_test_home"));
     QDir(home).removeRecursively();
     CHECK(QDir().mkpath(home));
-    CHECK(setenv("HOME", home.toUtf8().constData(), 1) == 0);
+    CHECK(qputenv("LUMEN_DATA_DIR", home.toUtf8()));
 
     const QVector<preset::Builtin> builtins = preset::builtins();
     CHECK(!builtins.isEmpty());
