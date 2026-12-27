@@ -3,6 +3,7 @@
 
 #include "core/LensCorrectionNode.h"
 
+#include <QCoreApplication>
 #include <QtGlobal>
 
 #include <algorithm>
@@ -183,12 +184,21 @@ namespace {
 // The Lensfun database is loaded once and shared. Load() reads the profiles the
 // distribution installed (liblensfun-data, which install.sh pulls in), which is
 // what keeps them current: they track the host's lensfun, so a camera the system
-// knows is a camera we match. Nothing is shipped alongside the binary — a pinned
-// copy of the profiles goes stale against the cameras people actually own.
+// knows is a camera we match. Only Windows ships a copy alongside the binary:
+// elsewhere a pinned copy would go stale against the cameras people actually own.
 lfDatabase *lensDatabase()
 {
     static lfDatabase *db = [] {
         auto *d = new lfDatabase();
+#ifdef Q_OS_WIN
+        // Windows has no distribution to install the profiles, so there they sit
+        // in "lensfun" next to the app (see LENSFUN_DB_DIR in CMakeLists.txt).
+        // Load them first: later entries replace duplicates, so the user's win.
+        d->LoadDirectory(
+            (QCoreApplication::applicationDirPath() + QStringLiteral("/lensfun"))
+                .toUtf8()
+                .constData());
+#endif
         d->Load(); // best-effort: an empty DB simply matches nothing
         return d;
     }();

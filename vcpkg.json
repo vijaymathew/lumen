@@ -5,6 +5,16 @@
   "description": "An immersive, command-palette-driven photo editor",
   "$comment": "Optional. CI uses system Qt (via aqt) + system libvips; this manifest is for local vcpkg-based builds. Building Qt from vcpkg is heavy — prefer a system/aqt Qt and use vcpkg only for the imaging deps if desired.",
   "dependencies": [
-    "libvips"
+    {
+      "name": "libvips",
+      "features": ["exif", "jpeg", "lcms", "png", "tiff", "webp", "zlib"]
+    },
+    "lcms",
+    "lensfun",
+    "libraw",
+    {
+      "name": "pkgconf",
+      "host": true
+    }
   ]
 }

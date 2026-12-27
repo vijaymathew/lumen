@@ -210,7 +210,7 @@ next to Lumen. Prefer to wire everything up by hand? The manual steps are below.
 - CMake ≥ 3.24 and a C++20 compiler
 - **Qt 6.7+** — Core, Gui, Widgets, Concurrent, ShaderTools (6.7 is required for
   `QRhiWidget`)
-- **libvips** with the C++ bindings (`vips-cpp`)
+- **libvips** (the C library)
 - **LibRaw** (`libraw`)
 - Optional: **Lensfun** (automatic lens correction), **lcms2** (wide-gamut
   export colour management) and **libc2pa** (Content Credentials; pass
@@ -247,6 +247,34 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
 cmake --build build --parallel
 ./build/lumen.app/Contents/MacOS/lumen path/to/photo.jpg
 ```
+
+### Manual build — Windows
+
+You need Visual Studio 2022 (or its Build Tools) with the C++ workload, and
+[vcpkg](https://github.com/microsoft/vcpkg) for the imaging libraries listed in
+`vcpkg.json`. The first configure builds them, which can take over an hour. Get
+Qt 6.7+ for MSVC with the `qtshadertools` module from
+[aqtinstall](https://github.com/miurahr/aqtinstall) or the Qt online installer.
+
+In an *x64 Native Tools Command Prompt*, with the paths adjusted to yours:
+
+```bat
+git clone --branch v0.3.4 --depth 1 https://github.com/lensfun/lensfun.git C:/lensfun
+
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo ^
+      -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake ^
+      -DCMAKE_PREFIX_PATH=C:/Qt/6.7.2/msvc2019_64 ^
+      -DLENSFUN_DB_DIR=C:/lensfun/data/db
+cmake --build build --parallel
+
+set PATH=C:\Qt\6.7.2\msvc2019_64\bin;%PATH%
+build\lumen.exe path\to\photo.jpg
+```
+
+`LENSFUN_DB_DIR` supplies the lens profiles, which vcpkg leaves out; without them
+automatic lens correction matches nothing. For Content Credentials, add
+`-DC2PA_ROOT=<dir>` for the unpacked `x86_64-pc-windows-msvc` c2pa-rs release and
+put its `lib` folder on `PATH` too. There is no Windows installer yet.
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds both Linux and
 macOS on every push.

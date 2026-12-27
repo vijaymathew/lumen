@@ -9,6 +9,7 @@
 #include "core/LensCorrectionNode.h"
 
 #include <QColor>
+#include <QCoreApplication>
 
 #include <array>
 #include <cmath>
@@ -52,8 +53,9 @@ static Image gradient()
     return Image::fromInterleaved(px.data(), w, h, 4);
 }
 
-int main(int /*argc*/, char **argv)
+int main(int argc, char **argv)
 {
+    QCoreApplication app(argc, argv); // the profiles are found relative to the app
     if (!ImageBuffer::initLibrary(argv[0])) {
         std::fprintf(stderr, "FAIL: libvips init\n");
         return 1;
@@ -153,6 +155,21 @@ int main(int /*argc*/, char **argv)
         node.setParams(p);
         (void)node.lensMatched();
     }
+
+#ifdef LUMEN_TEST_LENS_PROFILES
+    // The build put the profiles next to the app, so a common lens must match.
+    {
+        LensCorrectionNode node;
+        LensCorrectionNode::Params p;
+        p.cameraMaker = QStringLiteral("Canon");
+        p.cameraModel = QStringLiteral("Canon EOS 5D Mark III");
+        p.lensModel = QStringLiteral("Canon EF 24-70mm f/2.8L II USM");
+        p.focalLength = 24.0f;
+        node.setParams(p);
+        CHECK(node.lensMatched());
+        CHECK(node.matchedLensName().contains(QStringLiteral("24-70mm")));
+    }
+#endif
 
     ImageBuffer::shutdownLibrary();
     std::puts("lens_node_test: OK");
