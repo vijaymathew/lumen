@@ -11,7 +11,10 @@
     },
     "lcms",
     "lensfun",
-    "libraw",
+    {
+      "name": "libraw",
+      "features": ["dng-lossy"]
+    },
     {
       "name": "pkgconf",
       "host": true
